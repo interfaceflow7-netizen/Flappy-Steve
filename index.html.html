@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Flappy Steve</title>
+<style>
+html, body {margin:0; padding:0; height:100%; display:flex; align-items:center; justify-content:center; font-family:Arial,Helvetica,sans-serif; background:#87CEEB;}
+#wrap {width:400px; height:600px; position:relative; overflow:hidden; box-shadow:0 12px 30px rgba(0,0,0,0.5); border-radius:10px; background:#87CEEB;}
+canvas {width:100%; height:100%; image-rendering:pixelated;}
+#score {position:absolute; top:10px; width:100%; text-align:center; color:#fff; font-size:36px; font-weight:800; text-shadow:0 3px 6px rgba(0,0,0,0.7);}
+#startScreen, #message {position:absolute; top:0; left:0; width:100%; height:100%; display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; z-index:5;}
+#startScreen {background:url('https://i.ibb.co/84gyvRsK/Captura-de-tela-2025-11-05-215352.png') center/cover no-repeat; color:#fff;}
+#message {display:none; color:#fff; background:rgba(0,0,0,0.5);}
+#startBtn, #retryBtn {margin-top:12px; padding:10px 16px; border-radius:8px; border:0; background:#1e90ff; color:#fff; font-weight:700; cursor:pointer; font-size:16px;}
+#instructions {margin-top:8px; font-size:16px;}
+</style>
+</head>
+<body>
+<div id="wrap">
+<canvas id="game" width="400" height="600"></canvas>
+<div id="score">0</div>
+
+<div id="startScreen">
+  <div style="font-size:36px;font-weight:800">Flappy Steve</div>
+  <div id="instructions">Pressione <b>Espaço</b> (PC) ou toque na tela (Celular) para pular</div>
+  <button id="startBtn">Jogar</button>
+</div>
+
+<div id="message">
+  <div style="font-size:28px;font-weight:800">Game Over</div>
+  <div id="finalScore" style="margin-top:6px;font-size:18px"></div>
+  <button id="retryBtn">Tentar novamente</button>
+</div>
+</div>
+
+<script>
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+const W = canvas.width, H = canvas.height;
+
+const IMG = { steve: new Image() };
+IMG.steve.src = "https://i.imgur.com/7sJuWK0.png";
+
+let frames=0, score=0, state='start';
+
+const P = { x:110, y:H/2, w:44, h:36, vy:0, gravity:0.5, jump:-8, rotation:0 };
+const hitbox = { xOffset:10, yOffset:6, w:P.w-20, h:P.h-12 };
+
+const OBS=[], OBS_W=50, GAP=150, INTERVAL=120;
+
+function spawnObstacle(){
+  const top=Math.floor(Math.random()*(H-GAP-100)+50);
+  OBS.push({x:W,top:top,passed:false});
+}
+
+function drawBackground(){
+  ctx.fillStyle="#87CEEB"; ctx.fillRect(0,0,W,H);
+  ctx.fillStyle="#fff";
+  for(let i=0;i<3;i++){
+    const x=(frames*0.5 + i*150)%W;
+    ctx.beginPath();
+    ctx.arc(x,50+i*30,20,0,2*Math.PI);
+    ctx.arc(x+20,50+i*30,20,0,2*Math.PI);
+    ctx.arc(x+40,50+i*30,20,0,2*Math.PI);
+    ctx.fill();
+  }
+  ctx.fillStyle="#2e8b57";
+  ctx.fillRect(0,H-100,W,100);
+}
+
+function drawObstacles(){
+  ctx.fillStyle="#654321";
+  for(const o of OBS){
+    ctx.fillRect(o.x,0,OBS_W,o.top);
+    ctx.fillRect(o.x,o.top+GAP,OBS_W,H-(o.top+GAP));
+  }
+}
+
+function drawSteve(){
+  if(!IMG.steve) return;
+  ctx.save();
+  ctx.translate(P.x, P.y);
+  ctx.rotate(P.rotation);
+  ctx.drawImage(IMG.steve, -P.w/2, -P.h/2, P.w, P.h);
+  ctx.restore();
+}
+
+function update(){
+  frames++;
+  if(state==='playing'){
+    P.vy += P.gravity;
+    P.y += P.vy;
+    P.rotation = Math.min(Math.max(P.vy / 10, -0.5), 0.5);
+
+    if(P.y - P.h/2 + hitbox.yOffset <= 0) gameOver();
+    if(P.y + P.h/2 - hitbox.yOffset >= H-100) gameOver();
+
+    if(frames % INTERVAL === 0) spawnObstacle();
+    for(let i=OBS.length-1; i>=0; i--){
+      const o = OBS[i];
+      o.x -= 3 + Math.min(2, frames/2000);
+      if(!o.passed && o.x + OBS_W < P.x - P.w/2){ o.passed=true; score++; updateScore(); }
+      if(collides(o)) gameOver();
+      if(o.x + OBS_W < -50) OBS.splice(i,1);
+    }
+  }
+}
+
+function collides(o){
+  const left = P.x - P.w/2 + hitbox.xOffset;
+  const right = left + hitbox.w;
+  const top = P.y - P.h/2 + hitbox.yOffset;
+  const bottom = top + hitbox.h;
+  if(right>o.x && left<o.x+OBS_W){
+    if(top<o.top || bottom>o.top+GAP) return true;
+  }
+  return false;
+}
+
+function draw(){ drawBackground(); drawObstacles(); drawSteve(); }
+
+function gameOver(){
+  if(state!=='playing') return;
+  state='over';
+  document.getElementById('message').style.display='flex';
+  document.getElementById('finalScore').textContent='Score: '+score;
+  P.vy=0;
+}
+
+function updateScore(){ document.getElementById('score').textContent=score; }
+
+function reset(){
+  frames=0; OBS.length=0; score=0;
+  P.y = H/2; P.vy = 0; P.rotation=0;
+  updateScore();
+  document.getElementById('message').style.display='none';
+  state='start';
+}
+
+function jump(){
+  if(state==='start'){ state='playing'; P.vy=P.jump; document.getElementById('startScreen').style.display='none'; return; }
+  if(state==='playing'){ P.vy=P.jump; }
+  else if(state==='over'){ reset(); }
+}
+
+window.addEventListener('keydown', e=>{
+  if(e.code==='Space'||e.code==='ArrowUp'||e.code==='KeyW'){ e.preventDefault(); jump(); }
+});
+canvas.addEventListener('mousedown', jump);
+canvas.addEventListener('touchstart', e=>{ e.preventDefault(); jump(); }, {passive:false});
+document.getElementById('retryBtn').addEventListener('click', reset);
+document.getElementById('startBtn').addEventListener('click', ()=>{ jump(); });
+
+function loop(){ update(); draw(); requestAnimationFrame(loop); }
+
+updateScore();
+requestAnimationFrame(loop);
+</script>
+
+</body>
+</html>
